@@ -3,6 +3,7 @@
  <ItemGroup>
   <PackageReference Include="System.Drawing.Common" Version="7.0.0" />
   <Reference Include="RhinoCommon"><HintPath>C:\Program Files\Rhino 8\System\RhinoCommon.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="Microsoft.Web.WebView2.Core"><HintPath>C:\Program Files\Rhino 8\System\Microsoft.Web.WebView2.Core.dll</HintPath><Private>false</Private></Reference>
   <Reference Include="Eto"><HintPath>C:\Program Files\Rhino 8\System\Eto.dll</HintPath><Private>false</Private></Reference>
  </ItemGroup>
 </Project>
