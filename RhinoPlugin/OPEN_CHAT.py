@@ -13,20 +13,23 @@ except:
 for window in list(Eto.Forms.Application.Instance.Windows):
  if window.Title == 'TJ Local Draftsman': window.Close()
 macro='! _-RunPythonScript "'+root+r'\RhinoPlugin\OPEN_CHAT.py'+'"'
-for name in ('TJDraftsman','TJChat','TJStarkDrafting'):
- Rhino.ApplicationSettings.CommandAliasList.SetMacro(name,macro) if Rhino.ApplicationSettings.CommandAliasList.IsAlias(name) else Rhino.ApplicationSettings.CommandAliasList.Add(name,macro)
+aliases=Rhino.ApplicationSettings.CommandAliasList
+for name in ('TJDraftsman','TJChat','TJLocalChat'):
+ if aliases.IsAlias(name) and 'OPEN_CHAT.py' in aliases.GetMacro(name):
+  aliases.Delete(name)
+name='TJStarkDrafting'
+if aliases.IsAlias(name):
+ aliases.SetMacro(name,macro)
+else:
+ aliases.Add(name,macro)
 if Rhino.PlugIns.PlugIn.Find(System.Guid('8E623B24-955A-48D2-8FF4-C20D43FB0653')) is None:
  Rhino.PlugIns.PlugIn.LoadPlugIn(root+r'\RhinoPlugin\release-stark\TJLocalChat.rhp')
 ident=System.Guid('E2190FF7-97AB-4C6F-8945-CCAEF8876AFB')
 Rhino.UI.Panels.OpenPanel(ident)
 panel=Rhino.UI.Panels.GetPanel(ident)
 if panel and panel.ParentWindow:panel.ParentWindow.Title='TJ-STARK DRAFTING'
+
 import scriptcontext
-if 'tj_legacy_redirect' not in scriptcontext.sticky:
- def redirect_legacy(sender,args):
-  if args.CommandEnglishName == 'TJDraftsman':
-   for window in list(Eto.Forms.Application.Instance.Windows):
-    if window.Title == 'TJ Local Draftsman':window.Close()
-   Rhino.UI.Panels.OpenPanel(ident)
- scriptcontext.sticky['tj_legacy_redirect']=redirect_legacy
- Rhino.Commands.Command.EndCommand += redirect_legacy
+old_redirect=scriptcontext.sticky.pop('tj_legacy_redirect',None)
+if old_redirect is not None:
+ Rhino.Commands.Command.EndCommand -= old_redirect

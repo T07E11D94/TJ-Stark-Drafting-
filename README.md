@@ -46,6 +46,10 @@ The source-specific furnished demonstration and its private reference image are 
 Model weights, Rhino, OCR executables, third-party binaries, client documents and
 proprietary block libraries are not distributed with this source repository.
 
+## One Rhino command
+
+Run **TJStarkDrafting** for chat, CAD import and the existing 2D and 3D tools in one panel. The optional launcher removes the old shortcuts that point to that same launcher. A previously loaded legacy plug-in build requires a Rhino restart before its old command disappears.
+
 ## Development setup
 
 1. Install prerequisites and download local models independently.
@@ -55,7 +59,7 @@ proprietary block libraries are not distributed with this source repository.
 5. Build with `dotnet build RhinoPlugin/TJDraftsman.csproj -c Release -o RhinoPlugin/release-stark`.
 6. Load `RhinoPlugin/release-stark/TJLocalChat.rhp` in Rhino.
 7. Run `TJStarkDrafting` to open the embedded panel. The optional OPEN_CHAT.py loader
-   starts the service and installs aliases; set TJ_PYTHON_EXE if Python is not on PATH.
+   starts the service and sets up the single launcher; set TJ_PYTHON_EXE if Python is not on PATH.
 8. Test in a separate millimetre document. Review all proposed dimensions before drafting.
 
 These are development instructions; a clean-machine installation and the full microphone
