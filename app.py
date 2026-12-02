@@ -84,6 +84,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(encoded)
     def do_GET(self):
+        if self.path.startswith('/facade-model/'):
+            try:
+                from facade_pixel import file_for
+                path=file_for(self.path.split('/')[-1]); data=path.read_bytes()
+                self.send_response(200)
+                self.send_header('Content-Type','application/octet-stream')
+                self.send_header('Content-Disposition','attachment; filename="'+path.name+'"')
+                self.send_header('Content-Length',str(len(data)))
+                self.end_headers(); self.wfile.write(data)
+            except ValueError as exc: self.respond(404,{'error':str(exc)})
+            return
         if self.path.startswith('/trace-preview/'):
             try:
                 from attachments import resolve,ROOT as attachment_root
@@ -150,6 +161,12 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/images/dimensions':
                 from image_dimensions import read_dimensions
                 result=read_dimensions(body)
+            elif self.path == '/facade/trace-preview':
+                from facade_pixel import preview
+                result=preview(body)
+            elif self.path == '/facade/trace-build':
+                from facade_pixel import build
+                result=build(body)
             elif self.path == '/images/trace':
                 from image_trace import analyze
                 result=analyze(body)

@@ -13,7 +13,7 @@ function add(role,text){let node=document.createElement('div');node.className='m
 function clearChat(){messages.replaceChildren();lastAnswer='';sessionId=crypto.randomUUID();attachedImages=[]}
 function example(){q.value='Draw a room 5 metres wide and 4 metres deep, with 200 mm walls, a 900 mm door and a 1500 mm window.'}
 async function models(){try{let d=await api('/models',{provider:provider.value});model.replaceChildren(...d.models.map(x=>new Option(x,x)));if(attachedImages.length&&d.models.includes('gemma4:26b'))model.value='gemma4:26b';status(d.models.length+' local models available')}catch(e){status(e.message)}}
-async function chat(){if(!q.value.trim())return;let question=q.value;if(attachedImages.length && /\b(draw|draft|create|model|3d|trace)\b/i.test(question)){add('user',question);q.value='';await traceImage();return}add('user',question);q.value='';send.disabled=true;status('Local agent is processing your instruction…');try{let d=await api('/chat',{provider:provider.value,model:model.value,question,session:sessionId,images:attachedImages});lastAnswer=d.answer;let node=add('assistant',d.answer);let details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=d.sources.length+' reference excerpts';details.append(summary);for(let [i,s] of d.sources.entries()){let pre=document.createElement('pre');pre.textContent='['+(i+1)+'] '+s.source+'\n'+s.text;details.append(pre)}node.append(details);if(document.getElementById('speakReplies').checked)await api('/voice/speak',{text:d.answer.replace(/Saved:.*$/s,'')});status(d.actions?.length?'Drawing created and checked in Rhino':'Answered locally')}catch(e){add('assistant',e.message);status('Local service error')}finally{send.disabled=false}}
+async function chat(){if(!q.value.trim())return;let question=q.value;if(attachedImages.length && /(?:fa[cç]ade|elevation|tower|podium)/i.test(question) && /\b(3d|model|draft|build|create|trace)\b/i.test(question)){add('user',question);q.value='';await facadeFromImage();return}if(attachedImages.length && /\b(draw|draft|create|model|3d|trace)\b/i.test(question)){add('user',question);q.value='';await traceImage();return}add('user',question);q.value='';send.disabled=true;status('Local agent is processing your instruction…');try{let d=await api('/chat',{provider:provider.value,model:model.value,question,session:sessionId,images:attachedImages});lastAnswer=d.answer;let node=add('assistant',d.answer);let details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=d.sources.length+' reference excerpts';details.append(summary);for(let [i,s] of d.sources.entries()){let pre=document.createElement('pre');pre.textContent='['+(i+1)+'] '+s.source+'\n'+s.text;details.append(pre)}node.append(details);if(document.getElementById('speakReplies').checked)await api('/voice/speak',{text:d.answer.replace(/Saved:.*$/s,'')});status(d.actions?.length?'Drawing created and checked in Rhino':'Answered locally')}catch(e){add('assistant',e.message);status('Local service error')}finally{send.disabled=false}}
 async function prepare(){if(!q.value.trim()){example();return}status('Preparing dimensions locally…');try{let r=await api('/rhino/prepare',{provider:provider.value,model:model.value,question:q.value});roomSpec=r.dimensions;add('user',q.value);q.value='';let card=document.createElement('div');card.className='action';let title=document.createElement('strong');title.textContent='Room plan · ready for review';let description=document.createElement('p');description.textContent=Object.entries(roomSpec).map(([k,v])=>k+': '+v+' mm').join(' · ');let create=document.createElement('button');create.textContent='Create in Rhino';create.onclick=()=>draft(create);card.append(title,description,create);messages.append(card);messages.scrollTop=messages.scrollHeight;status('Review dimensions before creating geometry')}catch(e){add('assistant',e.message);status('Additional information needed')}}
 async function draft(button){if(!confirm('Create this room in the selected Rhino document?'))return;button.disabled=true;try{let d=await api('/rhino/slots',{});if(d.slots.length!==1)throw Error('Use the full assistant to choose between multiple Rhino sessions.');let r=await api('/rhino/draft',{...roomSpec,slot:d.slots[0].slotId});add('assistant','Created '+r.rhino_result.created+' native Rhino objects. Geometry valid: '+r.rhino_result.valid+'. Saved drawing: '+r.drawing);status('Rhino drawing created')}catch(e){add('assistant',e.message)}finally{button.disabled=false}}
 function readLast(){if(!lastAnswer){status('No answer to read yet');return}let voices=speechSynthesis.getVoices().filter(v=>v.localService);if(!voices.length){status('No installed local speech voice found');return}speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(lastAnswer);u.voice=voices[0];speechSynthesis.speak(u)}
@@ -52,4 +52,76 @@ async function traceImage(){
 }
 const image3d=document.createElement('button');image3d.textContent='Image → 3D walls';image3d.onclick=traceImage;imports.append(image3d);
 q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();chat()}});provider.onchange=models;models();microphones();
+
+async function facadeFromImage(){
+ if(!attachedImages.length){status('Select a facade image first.');return}
+ const id=attachedImages[0];facadeButton.disabled=true;
+ status('Finding pixel edges and visible facade features…');
+ try{
+  const r=await api('/facade/trace-preview',{id});
+  const card=document.createElement('div');card.className='action';
+  function el(tag,t){const n=document.createElement(tag);if(t)n.textContent=t;card.append(n);return n}
+  el('strong','Facade pixel trace • review before drafting');
+  el('p',r.note+' Click a path to include/exclude it. Missing paths can be drawn on the image.');
+  const cv=el('canvas');cv.width=r.width;cv.height=r.height;cv.style.cssText='width:100%;display:block;cursor:crosshair;border:1px solid #64748b;touch-action:manipulation';
+  const img=new Image();const c=cv.getContext('2d');
+  const colors={silhouette:'#1cefff',skin:'#ffd319',tower:'#ffa13a',opening:'#ff64b7',glazing:'#4cef73',detail:'#eee'};
+  const label={silhouette:'Full silhouette',skin:'Curved skin outline',tower:'Tower frontage',opening:'Skin cutout',glazing:'Glazing bay',detail:'Other detail'};
+  let paths=r.paths.map(p=>({...p,active:p.kind!=='detail'})),points=[];
+  const instructions=el('p');
+  const mode=el('select');mode.append(new Option('Review: click to include/exclude','review'),...Object.keys(colors).map(k=>new Option('Draw '+label[k],k)));
+  const add=el('button','Finish new path'),undo=el('button','Undo last point'),cancel=el('button','Clear new path');
+  const dimensions={};for(const [k,name] of Object.entries({length:'Length (mm): façade span',width:'Width (mm): front to back',height:'Height (mm): overall'})){
+   const row=el('label');row.style.display='block';row.append(document.createTextNode(name+' '));
+   const field=document.createElement('input');field.type='number';field.min='100';field.max='2000000';field.step='any';field.placeholder='Required';field.style.width='110px';row.append(field);dimensions[k]=field;
+  }
+  el('p','Use dimensions for the same building extent shown. If the roof is cropped, its actual form is unknown. These values size the 3D model, not every individual detail.');
+  const consent=el('label');const review=document.createElement('input');review.type='checkbox';consent.append(review,document.createTextNode(' I reviewed selected paths and dimensions'));
+  const go=el('button','Draft reviewed 3D Rhino file');
+  const legend=el('div');for(const k of Object.keys(colors)){const n=document.createElement('span');n.style.cssText='display:inline-block;margin-right:8px;color:'+colors[k];n.textContent=label[k];legend.append(n)}
+  function line(p,closed,color,opacity){
+   if(!p.length)return;c.globalAlpha=opacity;c.strokeStyle=color;c.lineWidth=Math.max(1.2,r.width/650);c.beginPath();c.moveTo(...p[0]);for(const xy of p.slice(1))c.lineTo(...xy);if(closed)c.closePath();c.stroke();c.globalAlpha=1;
+  }
+  function draw(){
+   c.clearRect(0,0,r.width,r.height);if(img.complete&&img.naturalWidth)c.drawImage(img,0,0,r.width,r.height);
+   for(const p of paths)line(p.points,p.closed,colors[p.kind],p.active?.9:.16);
+   line(points,mode.value!=='detail','#ff8027',1);
+   if(points.length){c.fillStyle='#ff8027';for(const p of points){c.beginPath();c.arc(p[0],p[1],2.8,0,2*Math.PI);c.fill()}}
+   instructions.textContent=paths.filter(p=>p.active).length+' selected / '+paths.length+' detected or drawn. '+(points.length?points.length+' new points.':'');
+  }
+  function distance(q,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],s=dx*dx+dy*dy;const t=s?Math.min(1,Math.max(0,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/s)):0;return Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy)}
+  cv.onclick=e=>{
+   const b=cv.getBoundingClientRect(),q=[Math.min(r.width-1,Math.max(0,(e.clientX-b.left)*r.width/b.width)),Math.min(r.height-1,Math.max(0,(e.clientY-b.top)*r.height/b.height))];
+   if(mode.value==='review'){
+    let hit=null,best=8*r.width/b.width;
+    for(const p of paths)for(let i=0;i<p.points.length-(p.closed?0:1);i++){const d=distance(q,p.points[i],p.points[(i+1)%p.points.length]);if(d<best){hit=p;best=d}}
+    if(hit)hit.active=!hit.active;
+   }else points.push(q.map(x=>Math.round(x*10)/10));
+   review.checked=false;draw();
+  };
+  mode.onchange=()=>{points=[];draw()};undo.onclick=()=>{points.pop();draw()};cancel.onclick=()=>{points=[];draw()};
+  add.onclick=()=>{
+   const k=mode.value,closed=k!=='detail';
+   if(k==='review'||points.length<(closed?3:2)){status('Select a feature type and click enough points to define it.');return}
+   if(k==='silhouette'||k==='skin')for(const p of paths)if(p.kind===k)p.active=false;
+   paths.push({kind:k,closed,points,active:true});points=[];review.checked=false;draw();
+  };
+  go.onclick=async()=>{
+   const d=Object.fromEntries(Object.entries(dimensions).map(([k,v])=>[k,v.valueAsNumber]));
+   if(!Object.values(d).every(n=>n>=100&&n<=2000000)){status('Enter length, width and height in millimetres.');return}
+   if(!review.checked||points.length){status('Finish any new path and tick the review box before drafting.');return}
+   go.disabled=true;status('Building curved geometry from the reviewed trace…');
+   try{
+    const out=await api('/facade/trace-build',{id,paths:paths.filter(p=>p.active),dimensions:d,reviewed:true});
+    const link=el('a','Download '+out.name);link.href=out.download_url;link.download=out.name;link.style.display='block';
+    el('p',out.paths+' reviewed paths. Exact source coordinates are on hidden Pixel trace layers. 3D depth and rear shape are inferred.');
+    status('Rhino file saved and validated; current drawing unchanged.');
+   }catch(e){status(e.message)}finally{go.disabled=false}
+  };
+  img.onload=draw;img.onerror=()=>status('The source image could not be displayed.');img.src=r.image_url;draw();
+  messages.append(card);messages.scrollTop=messages.scrollHeight;status('Review the facade overlay before drafting.');
+ }catch(e){status(e.message)}finally{facadeButton.disabled=false}
+}
+const facadeButton=document.createElement('button');facadeButton.textContent='Facade image → trace & draft';facadeButton.onclick=facadeFromImage;imports.append(facadeButton);
+
 </script></html>

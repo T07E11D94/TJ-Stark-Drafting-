@@ -3,3 +3,4 @@ numpy
 opencv-python
 vosk
 sounddevice
+rhino3dm

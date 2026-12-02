@@ -75,3 +75,15 @@ single-user machine, never expose its port publicly, and review imported content
 Private documents, images, CAD, outputs, databases, logs and model weights are excluded.
 Revit integration is outside this prototype. The project does not certify regulations,
 construction readiness or an LOD designation.
+
+### Facade image → trace & draft
+
+1. Import or select a facade image, then click **Facade image → trace & draft**.
+2. Compare the detected paths against the image. Click a path to include or exclude it. Use the drawing mode to add a closed silhouette, curved skin, openings, tower frontage or glazing bays. Unclassified edge candidates start deselected.
+3. Enter the facade span (length), front-to-back depth (width) and overall height, all in millimetres. Use the same building extents as the reference. Review and draft, then open the separate .3dm file in Rhino.
+
+The exporter keeps original pixel coordinates on hidden reference layers, maps reviewed traces to editable curves and curved mesh panels, and places an inferred rear surface on a separate layer. It verifies the saved visible geometry's envelope against the three input dimensions. It does not perform calibrated camera reconstruction or recover hidden elevations, true opening sizes, a cropped roof, or construction geometry. The input dimensions constrain the envelope only. Use orthographic views or CAD if individual dimensions must be verified.
+
+Project-specific guides and customer images are local-only and are not included. For other photos the initial suggestions are unclassified image edges, not verified facade components. Install `rhino3dm` alongside the usual server dependencies.
+
+Smoke test: `python -m unittest test_facade_pixel`
