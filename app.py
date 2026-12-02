@@ -140,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(403, {'error':'Open the application from its local launcher.'})
         try:
             length = int(self.headers.get('Content-Length',0))
-            if length > (57000000 if self.path == '/files/upload' else 1400000 if self.path == '/voice/transcribe' else 20000):
+            if length > (57000000 if self.path == '/files/upload' else 1400000 if self.path in ('/voice/transcribe','/facade/trace-build') else 20000):
                 raise ValueError('Request too large')
             body = json.loads(self.rfile.read(length))
             if self.path == '/models': result = {'models':models(body.get('provider','Ollama'))}
