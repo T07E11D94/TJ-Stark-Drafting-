@@ -3,7 +3,7 @@
 <header><span class="logo">TJ</span><div class="brand">LOCAL DRAFTSMAN<small>Rhino workspace · private inference</small></div><button onclick="clearChat()" title="New conversation">＋</button></header>
 <div class="settings"><select id="provider"><option>Ollama</option><option>LM Studio</option></select><select id="model"><option>Select model</option></select><button onclick="models()" title="Find local models">↻</button></div><div id="status">Connecting to local services…</div>
 <main id="messages"><div class="welcome"><h2>What shall we draw?</h2><p>Ask about your documents or prepare a dimensioned room. Import your CAD using the button above.</p><button class="chip" onclick="example()">Prepare a 5 × 4 m room plan ↗</button><button class="chip" onclick="q.value='Explain the BIM modelling rules in my reference documents.'">Search my architecture library ↗</button><p style="font-size:11px">Current drawing tool: rectangular 2D rooms. General CAD-to-BIM modelling is unfinished.</p></div></main>
-<footer><textarea id="q" placeholder="Describe your design…"></textarea><div class="toolbar"><button id="mic" title="Offline dictation" onclick="startVoice()">🎙</button><button onclick="stopVoice()" title="Stop dictation">■</button><button onclick="readLast()" title="Read latest answer">🔊</button><button onclick="speechSynthesis.cancel()" title="Stop speech">◼</button><button onclick="prepare()">Prepare room</button><button class="send" id="send" onclick="chat()">Send ↑</button></div><div class="hint">Ollama / LM Studio + offline Vosk · no paid AI API</div></footer>
+<footer><textarea id="q" placeholder="Describe your design…"></textarea><div class="toolbar"><button id="mic" title="Offline dictation" onclick="startVoice()">🎙</button><button onclick="stopVoice()" title="Stop dictation">■</button><button onclick="readLast()" title="Read latest answer">🔊</button><button onclick="speechSynthesis.cancel()" title="Stop speech">◼</button><button onclick="prepare()">Prepare room</button><button type="button" id="draftCurrent" onclick="draftCurrentDocument()">Draft in Rhino</button><button class="send" id="send" onclick="chat()">Send ↑</button></div><div class="hint">Ollama / LM Studio + offline Vosk · no paid AI API</div></footer>
 <script>
 let lastAnswer='',roomSpec=null,sendFacade=null,slot='',recording=false,stream,ctx,proc,chunks=[],timer,sessionId=crypto.randomUUID(),nativeListening=false,attachedImages=[];
 const statusEl=document.getElementById('status'),messages=document.getElementById('messages');
@@ -11,13 +11,19 @@ async function api(path,body){let r=await fetch(path,{method:'POST',headers:{'Co
 function status(t){statusEl.textContent=t}
 function add(role,text){let node=document.createElement('div');node.className='message '+role;let who=document.createElement('div');who.className='who';who.textContent=role==='user'?'You':'TJ · local';let content=document.createElement('div');content.textContent=text;node.append(who,content);messages.append(node);messages.scrollTop=messages.scrollHeight;return node}
 function clearChat(){sendFacade=null;messages.replaceChildren();lastAnswer='';sessionId=crypto.randomUUID();attachedImages=[]}
+async function draftCurrentDocument(){
+ if(sendFacade){await sendFacade.run();return}
+ if(attachedImages.length){if(/\b(floor\s*plan|walls?)\b/i.test(q.value))await traceImage();else await facadeFromImage();return}
+ if(q.value.trim()&&/\broom\b/i.test(q.value)){await prepare();return}
+ status('Select a facade image or enter a dimensioned room brief first.');
+}
 function example(){q.value='Draw a room 5 metres wide and 4 metres deep, with 200 mm walls, a 900 mm door and a 1500 mm window.'}
 async function models(){try{let d=await api('/models',{provider:provider.value});model.replaceChildren(...d.models.map(x=>new Option(x,x)));if(attachedImages.length&&d.models.includes('gemma4:26b'))model.value='gemma4:26b';status(d.models.length+' local models available')}catch(e){status(e.message)}}
 async function chat(){const question=q.value.trim();
  const isDraft=/\b(draw|draft|trace|model|create|generate|build)\b/i.test(question);
  const isFacade=/(?:fa[cç]ade|elevation|tower|podium)/i.test(question);
  const isPlan=/\b(floor\s*plan|walls?|room)\b/i.test(question);
- if(sendFacade && sendFacade.ready() && (!question || (isDraft && isFacade))){q.value='';await sendFacade.run();return}
+ if(sendFacade && sendFacade.ready() && (!question || (isDraft && isFacade))){status('Trace reviewed. Click Draft in Rhino to add it to the open document.');return}
  if(!question){status('Enter a brief, or review the facade and select its Rhino drawing.');return}
  if(isDraft && isFacade){if(!attachedImages.length){status('Import or select the facade image, then press Send.');return}add('user',question);q.value='';await facadeFromImage();return}
  if(attachedImages.length && isDraft){add('user',question);q.value='';if(isPlan)await traceImage();else await facadeFromImage();return}

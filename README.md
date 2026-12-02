@@ -80,7 +80,7 @@ construction readiness or an LOD designation.
 
 1. Import or select a facade image, then click **Facade image → trace & draft**.
 2. Compare the detected paths against the image. Click a path to include or exclude it. Use the drawing mode to add a closed silhouette, curved skin, openings, tower frontage or glazing bays. Unclassified edge candidates start deselected.
-3. Enter the facade span (length), front-to-back depth (width) and overall height, all in millimetres. Use the same building extents as the reference. Select the open Rhino document and review the overlay. Click **Draft in this Rhino drawing** or press **Send** with the reviewed card ready. It adds geometry on a new layer group without saving or replacing the existing drawing. Use Undo to remove the addition.
+3. Enter the facade span (length), front-to-back depth (width) and overall height, all in millimetres. Use the same building extents as the reference. Select the open Rhino document and review the overlay. Click **Draft in this Rhino drawing** or use **Draft in Rhino** next to **Send**. It adds geometry on a new layer group without saving or replacing the existing drawing. Use Undo to remove the addition.
 
 The exporter keeps original pixel coordinates on hidden reference layers, maps reviewed traces to editable curves and curved mesh panels, and places an inferred rear surface on a separate layer. It verifies the saved visible geometry's envelope against the three input dimensions. It does not perform calibrated camera reconstruction or recover hidden elevations, true opening sizes, a cropped roof, or construction geometry. The input dimensions constrain the envelope only. Use orthographic views or CAD if individual dimensions must be verified.
 
