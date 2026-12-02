@@ -83,7 +83,7 @@ def validated(body,W,H):
         result.append(dict(kind=kind,points=points,closed=closed))
     return result
 
-def build(body):
+def build(body, output_dir=None):
     import rhino3dm as r
     from PIL import Image,ImageOps,ImageDraw
     if body.get('reviewed') is not True:raise ValueError('Review the pixel overlay first.')
@@ -167,7 +167,8 @@ def build(body):
     if not srf.IsValid or b.Max.Y<=0:raise RuntimeError('Curved rear return is invalid.')
     srf.Transform(r.Transform.Scale(r.Plane.WorldXY(),1.,D/b.Max.Y,1.))
     f.Objects.AddSurface(srf,attr(back,'Inferred curved rear return; not reconstructed'))
-    OUT.mkdir(exist_ok=True);name='TJ_Facade_'+uuid.uuid4().hex[:12]+'.3dm';out=OUT/name
+    dest=OUT if output_dir is None else output_dir
+    dest.mkdir(exist_ok=True);name='TJ_Facade_'+uuid.uuid4().hex[:12]+'.3dm';out=dest/name
     if not f.Write(str(out),8):raise RuntimeError('Unable to write the Rhino file.')
     checked=r.File3dm.Read(str(out))
     if not checked or len(checked.Objects)!=len(f.Objects) or not all(o.Geometry.IsValid for o in checked.Objects):

@@ -140,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(403, {'error':'Open the application from its local launcher.'})
         try:
             length = int(self.headers.get('Content-Length',0))
-            if length > (57000000 if self.path == '/files/upload' else 1400000 if self.path in ('/voice/transcribe','/facade/trace-build') else 20000):
+            if length > (57000000 if self.path == '/files/upload' else 1400000 if self.path in ('/voice/transcribe','/facade/trace-build','/facade/draft-live') else 20000):
                 raise ValueError('Request too large')
             body = json.loads(self.rfile.read(length))
             if self.path == '/models': result = {'models':models(body.get('provider','Ollama'))}
@@ -167,6 +167,12 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/facade/trace-build':
                 from facade_pixel import build
                 result=build(body)
+            elif self.path == '/facade/live-documents':
+                from facade_live import slots
+                result=slots()
+            elif self.path == '/facade/draft-live':
+                from facade_live import draft as draft_facade
+                result=draft_facade(body)
             elif self.path == '/images/trace':
                 from image_trace import analyze
                 result=analyze(body)

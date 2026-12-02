@@ -5,15 +5,24 @@
 <main id="messages"><div class="welcome"><h2>What shall we draw?</h2><p>Ask about your documents or prepare a dimensioned room. Import your CAD using the button above.</p><button class="chip" onclick="example()">Prepare a 5 × 4 m room plan ↗</button><button class="chip" onclick="q.value='Explain the BIM modelling rules in my reference documents.'">Search my architecture library ↗</button><p style="font-size:11px">Current drawing tool: rectangular 2D rooms. General CAD-to-BIM modelling is unfinished.</p></div></main>
 <footer><textarea id="q" placeholder="Describe your design…"></textarea><div class="toolbar"><button id="mic" title="Offline dictation" onclick="startVoice()">🎙</button><button onclick="stopVoice()" title="Stop dictation">■</button><button onclick="readLast()" title="Read latest answer">🔊</button><button onclick="speechSynthesis.cancel()" title="Stop speech">◼</button><button onclick="prepare()">Prepare room</button><button class="send" id="send" onclick="chat()">Send ↑</button></div><div class="hint">Ollama / LM Studio + offline Vosk · no paid AI API</div></footer>
 <script>
-let lastAnswer='',roomSpec=null,slot='',recording=false,stream,ctx,proc,chunks=[],timer,sessionId=crypto.randomUUID(),nativeListening=false,attachedImages=[];
+let lastAnswer='',roomSpec=null,sendFacade=null,slot='',recording=false,stream,ctx,proc,chunks=[],timer,sessionId=crypto.randomUUID(),nativeListening=false,attachedImages=[];
 const statusEl=document.getElementById('status'),messages=document.getElementById('messages');
 async function api(path,body){let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});let d=await r.json();if(!r.ok)throw Error(d.error);return d}
 function status(t){statusEl.textContent=t}
 function add(role,text){let node=document.createElement('div');node.className='message '+role;let who=document.createElement('div');who.className='who';who.textContent=role==='user'?'You':'TJ · local';let content=document.createElement('div');content.textContent=text;node.append(who,content);messages.append(node);messages.scrollTop=messages.scrollHeight;return node}
-function clearChat(){messages.replaceChildren();lastAnswer='';sessionId=crypto.randomUUID();attachedImages=[]}
+function clearChat(){sendFacade=null;messages.replaceChildren();lastAnswer='';sessionId=crypto.randomUUID();attachedImages=[]}
 function example(){q.value='Draw a room 5 metres wide and 4 metres deep, with 200 mm walls, a 900 mm door and a 1500 mm window.'}
 async function models(){try{let d=await api('/models',{provider:provider.value});model.replaceChildren(...d.models.map(x=>new Option(x,x)));if(attachedImages.length&&d.models.includes('gemma4:26b'))model.value='gemma4:26b';status(d.models.length+' local models available')}catch(e){status(e.message)}}
-async function chat(){if(!q.value.trim())return;let question=q.value;if(attachedImages.length && /(?:fa[cç]ade|elevation|tower|podium)/i.test(question) && /\b(3d|model|draft|build|create|trace)\b/i.test(question)){add('user',question);q.value='';await facadeFromImage();return}if(attachedImages.length && /\b(draw|draft|create|model|3d|trace)\b/i.test(question)){add('user',question);q.value='';await traceImage();return}add('user',question);q.value='';send.disabled=true;status('Local agent is processing your instruction…');try{let d=await api('/chat',{provider:provider.value,model:model.value,question,session:sessionId,images:attachedImages});lastAnswer=d.answer;let node=add('assistant',d.answer);let details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=d.sources.length+' reference excerpts';details.append(summary);for(let [i,s] of d.sources.entries()){let pre=document.createElement('pre');pre.textContent='['+(i+1)+'] '+s.source+'\n'+s.text;details.append(pre)}node.append(details);if(document.getElementById('speakReplies').checked)await api('/voice/speak',{text:d.answer.replace(/Saved:.*$/s,'')});status(d.actions?.length?'Drawing created and checked in Rhino':'Answered locally')}catch(e){add('assistant',e.message);status('Local service error')}finally{send.disabled=false}}
+async function chat(){const question=q.value.trim();
+ const isDraft=/\b(draw|draft|trace|model|create|generate|build)\b/i.test(question);
+ const isFacade=/(?:fa[cç]ade|elevation|tower|podium)/i.test(question);
+ const isPlan=/\b(floor\s*plan|walls?|room)\b/i.test(question);
+ if(sendFacade && sendFacade.ready() && (!question || (isDraft && isFacade))){q.value='';await sendFacade.run();return}
+ if(!question){status('Enter a brief, or review the facade and select its Rhino drawing.');return}
+ if(isDraft && isFacade){if(!attachedImages.length){status('Import or select the facade image, then press Send.');return}add('user',question);q.value='';await facadeFromImage();return}
+ if(attachedImages.length && isDraft){add('user',question);q.value='';if(isPlan)await traceImage();else await facadeFromImage();return}
+ if(isDraft && /\broom\b/i.test(question)){await prepare();return}
+ add('user',question);q.value='';send.disabled=true;status('Local agent is processing your instruction…');try{let d=await api('/chat',{provider:provider.value,model:model.value,question,session:sessionId,images:attachedImages});lastAnswer=d.answer;let node=add('assistant',d.answer);let details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=d.sources.length+' reference excerpts';details.append(summary);for(let [i,s] of d.sources.entries()){let pre=document.createElement('pre');pre.textContent='['+(i+1)+'] '+s.source+'\n'+s.text;details.append(pre)}node.append(details);if(document.getElementById('speakReplies').checked)await api('/voice/speak',{text:d.answer.replace(/Saved:.*$/s,'')});status(d.actions?.length?'Drawing created and checked in Rhino':'Answered locally')}catch(e){add('assistant',e.message);status('Local service error')}finally{send.disabled=false}}
 async function prepare(){if(!q.value.trim()){example();return}status('Preparing dimensions locally…');try{let r=await api('/rhino/prepare',{provider:provider.value,model:model.value,question:q.value});roomSpec=r.dimensions;add('user',q.value);q.value='';let card=document.createElement('div');card.className='action';let title=document.createElement('strong');title.textContent='Room plan · ready for review';let description=document.createElement('p');description.textContent=Object.entries(roomSpec).map(([k,v])=>k+': '+v+' mm').join(' · ');let create=document.createElement('button');create.textContent='Create in Rhino';create.onclick=()=>draft(create);card.append(title,description,create);messages.append(card);messages.scrollTop=messages.scrollHeight;status('Review dimensions before creating geometry')}catch(e){add('assistant',e.message);status('Additional information needed')}}
 async function draft(button){if(!confirm('Create this room in the selected Rhino document?'))return;button.disabled=true;try{let d=await api('/rhino/slots',{});if(d.slots.length!==1)throw Error('Use the full assistant to choose between multiple Rhino sessions.');let r=await api('/rhino/draft',{...roomSpec,slot:d.slots[0].slotId});add('assistant','Created '+r.rhino_result.created+' native Rhino objects. Geometry valid: '+r.rhino_result.valid+'. Saved drawing: '+r.drawing);status('Rhino drawing created')}catch(e){add('assistant',e.message)}finally{button.disabled=false}}
 function readLast(){if(!lastAnswer){status('No answer to read yet');return}let voices=speechSynthesis.getVoices().filter(v=>v.localService);if(!voices.length){status('No installed local speech voice found');return}speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(lastAnswer);u.voice=voices[0];speechSynthesis.speak(u)}
@@ -55,7 +64,7 @@ q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefau
 
 async function facadeFromImage(){
  if(!attachedImages.length){status('Select a facade image first.');return}
- const id=attachedImages[0];facadeButton.disabled=true;
+ const id=attachedImages[0];sendFacade=null;facadeButton.disabled=true;
  status('Finding pixel edges and visible facade features…');
  try{
   const r=await api('/facade/trace-preview',{id});
@@ -77,7 +86,22 @@ async function facadeFromImage(){
   }
   el('p','Use dimensions for the same building extent shown. If the roof is cropped, its actual form is unknown. These values size the 3D model, not every individual detail.');
   const consent=el('label');const review=document.createElement('input');review.type='checkbox';consent.append(review,document.createTextNode(' I reviewed selected paths and dimensions'));
-  const go=el('button','Draft reviewed 3D Rhino file');
+  const docLabel=el('label','Rhino drawing: ');
+  const docs=document.createElement('select');docLabel.append(docs);
+  const refresh=el('button','Refresh drawings');
+  let docChoices=[];
+  refresh.onclick=async()=>{
+    docs.replaceChildren(new Option('Finding open drawings…',''));
+    refresh.disabled=true;docs.disabled=true;
+    try{
+      const v=await api('/facade/live-documents',{});
+      docChoices=v.documents;
+      docs.replaceChildren(new Option(v.documents.length?'Choose a Rhino drawing':'No live Rhino drawing',''),...v.documents.map((d,i)=>new Option(d.name+' · '+d.units+' ('+d.slot+')',String(i))));
+      if(v.documents.length===1)docs.value='0';
+    }catch(e){docs.replaceChildren(new Option('Rhino connection unavailable',''));status(e.message);}
+    finally{refresh.disabled=false;docs.disabled=false;}
+  };
+  const go=el('button','Draft in this Rhino drawing');
   const legend=el('div');for(const k of Object.keys(colors)){const n=document.createElement('span');n.style.cssText='display:inline-block;margin-right:8px;color:'+colors[k];n.textContent=label[k];legend.append(n)}
   function line(p,closed,color,opacity){
    if(!p.length)return;c.globalAlpha=opacity;c.strokeStyle=color;c.lineWidth=Math.max(1.2,r.width/650);c.beginPath();c.moveTo(...p[0]);for(const xy of p.slice(1))c.lineTo(...xy);if(closed)c.closePath();c.stroke();c.globalAlpha=1;
@@ -106,18 +130,23 @@ async function facadeFromImage(){
    if(k==='silhouette'||k==='skin')for(const p of paths)if(p.kind===k)p.active=false;
    paths.push({kind:k,closed,points,active:true});points=[];review.checked=false;draw();
   };
+  const ready=()=>review.checked && attachedImages.includes(id) && !go.disabled;
   go.onclick=async()=>{
+   if(!attachedImages.includes(id)){status('Select the image this trace belongs to before drafting.');return}
    const d=Object.fromEntries(Object.entries(dimensions).map(([k,v])=>[k,v.valueAsNumber]));
    if(!Object.values(d).every(n=>n>=100&&n<=2000000)){status('Enter length, width and height in millimetres.');return}
    if(!review.checked||points.length){status('Finish any new path and tick the review box before drafting.');return}
-   go.disabled=true;status('Building curved geometry from the reviewed trace…');
+   const target=docs.value===''?null:docChoices[Number(docs.value)];
+   if(!target){status('Choose the open Rhino drawing. Refresh drawings if it is not listed.');return}
+   go.disabled=true;status('Drafting into '+target.name+'…');
    try{
-    const out=await api('/facade/trace-build',{id,paths:paths.filter(p=>p.active),dimensions:d,reviewed:true});
-    const link=el('a','Download '+out.name);link.href=out.download_url;link.download=out.name;link.style.display='block';
-    el('p',out.paths+' reviewed paths. Exact source coordinates are on hidden Pixel trace layers. 3D depth and rear shape are inferred.');
-    status('Rhino file saved and validated; current drawing unchanged.');
-   }catch(e){status(e.message)}finally{go.disabled=false}
+    const out=await api('/facade/draft-live',{id,paths:paths.filter(p=>p.active),dimensions:d,reviewed:true,slot:target.slot,serial:target.serial});
+    el('p','Added '+out.added+' objects to '+out.document+' on '+out.layer+'. Undo removes this draft. Save the existing Rhino drawing when ready.');
+    status('Façade drafted into '+out.document+'. No separate download.');
+    sendFacade=null;review.checked=false;go.textContent='Draft added';
+   }catch(e){go.disabled=false;status(e.message)}
   };
+  sendFacade={ready,run:go.onclick};refresh.onclick();
   img.onload=draw;img.onerror=()=>status('The source image could not be displayed.');img.src=r.image_url;draw();
   messages.append(card);messages.scrollTop=messages.scrollHeight;status('Review the facade overlay before drafting.');
  }catch(e){status(e.message)}finally{facadeButton.disabled=false}
