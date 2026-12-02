@@ -66,6 +66,29 @@ async function traceImage(){
  }catch(e){add('assistant',e.message);status('Image reconstruction failed; no geometry created')}finally{send.disabled=false}
 }
 const image3d=document.createElement('button');image3d.textContent='Image → 3D walls';image3d.onclick=traceImage;imports.append(image3d);
+const locateFacade=document.createElement('button');
+locateFacade.textContent='Saved façades';
+imports.append(locateFacade);
+locateFacade.onclick=async()=>{
+ locateFacade.disabled=true;
+ try{
+  const result=await api('/facade/saved-downloads',{});
+  if(!result.files.length){status('No saved TJ façade files in Windows Downloads.');return;}
+  let card=document.getElementById('savedFacadeFiles');if(card)card.remove();
+  card=document.createElement('div');card.id='savedFacadeFiles';card.className='action';
+  const title=document.createElement('strong');title.textContent='Saved façade files in Downloads';
+  const names=document.createElement('select');names.setAttribute('aria-label','Saved façade file');
+  names.replaceChildren(...result.files.map(f=>new Option(f.name,f.name)));
+  const path=document.createElement('input');path.type='text';path.readOnly=true;path.setAttribute('aria-label','Exact file location');path.style.cssText='display:block;width:100%;margin:8px 0;padding:7px;background:#202128;color:white;border:1px solid #555;border-radius:5px';
+  const label=()=>{path.value=result.files.find(f=>f.name===names.value)?.path||'';};
+  names.onchange=label;label();
+  const copy=document.createElement('button');copy.textContent='Copy location';
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(path.value);status('Location copied. No file was opened.');}catch{path.focus();path.select();status('Location selected. Press Ctrl+C to copy.');}};
+  const note=document.createElement('p');note.textContent='This lists files already saved to Downloads. Draft in Rhino adds geometry to the current drawing without downloading a file.';
+  card.append(title,names,path,copy,note);messages.append(card);messages.scrollTop=messages.scrollHeight;
+  status('Saved façade location is shown inside this panel.');
+ }catch(e){status(e.message)}finally{locateFacade.disabled=false}
+};
 q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();chat()}});provider.onchange=models;models();microphones();
 
 async function facadeFromImage(){

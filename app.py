@@ -167,6 +167,9 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/facade/trace-build':
                 from facade_pixel import build
                 result=build(body)
+            elif self.path == '/facade/saved-downloads':
+                from facade_downloads import saved_downloads
+                result=saved_downloads()
             elif self.path == '/facade/live-documents':
                 from facade_live import slots
                 result=slots()
